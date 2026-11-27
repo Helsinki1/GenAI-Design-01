@@ -27,6 +27,7 @@ export async function generateCaption(imageId) {
     .from("images")
     .select("id, url")
     .eq("id", imageId)
+    .eq("is_archived", false)
     .maybeSingle();
 
   if (imageError || !image) {

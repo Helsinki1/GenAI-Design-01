@@ -41,6 +41,7 @@ export default async function CaptionRatingImagePage({ params }) {
     .from("images")
     .select("id, url")
     .eq("id", id)
+    .eq("is_archived", false)
     .maybeSingle();
 
   if (!imageError && !image) {

@@ -20,7 +20,8 @@ export async function getRandomMeme(excludeImageId = null) {
 
   const { data: images, error: imagesError } = await supabase
     .from("images")
-    .select("id, url, captions!inner(id)");
+    .select("id, url, captions!inner(id)")
+    .eq("is_archived", false);
 
   if (imagesError) return { error: imagesError.message };
   if (!images?.length) return { error: null, meme: null };

@@ -3,7 +3,7 @@ import { createClient } from "../../../lib/supabase/server";
 
 // Every sign-in gets a fresh, randomly chosen Image of the Day.
 async function pickImageOfTheDay(supabase, userId) {
-  const { data: images } = await supabase.from("images").select("id");
+  const { data: images } = await supabase.from("images").select("id").eq("is_archived", false);
   if (!images?.length) return;
 
   const { id } = images[Math.floor(Math.random() * images.length)];

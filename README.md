@@ -18,10 +18,27 @@ Never commit `.env.local`. Add the same variables to the Vercel project before
 deploying the `main` branch.
 
 Apply the SQL files in `supabase/migrations/` in numeric order in the Supabase
-SQL editor. Pushing application code does not apply database migrations.
+SQL editor, **skipping 0005 and 0007**, which are obsolete destructive demo resets.
+Never run those resets on a database with participant data.
+Pushing application code does not apply database migrations.
 In particular, `0008_caption_votes_policies.sql` is required for voting: with
 RLS enabled but no policies, every vote insert is rejected and vote counts read
 as zero. It is safe to rerun this migration on an existing database.
+
+### Classic meme gallery
+
+Apply `0012_classic_meme_gallery.sql` before deploying the consumer app. It archives
+only the twelve original unowned Picsum placeholders and adds twelve classic meme
+templates from [Imgflip's template catalog](https://api.imgflip.com/get_memes),
+each with two hand-written starter captions. Existing uploads, AI output, votes,
+and generation history retain their original image references. Repeating the
+migration does not duplicate content or overwrite later edits.
+
+Archived images remain available to admin/history views, but do not appear in
+the gallery, Reels, Image of the Day, or consumer caption generation. Gallery
+and rating images use `object-fit: contain` so tall multi-panel templates remain
+fully visible. Run `npm run test:gallery` to verify the migration in a disposable
+PostgreSQL database, including repeat execution and preservation of prior data.
 
 ### Voting regression test
 

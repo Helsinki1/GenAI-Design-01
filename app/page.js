@@ -33,6 +33,7 @@ export default async function Home() {
     supabase
       .from("images")
       .select("id, url, captions(count)")
+      .eq("is_archived", false)
       .order("created_datetime_utc", { ascending: false })
       .order("id", { ascending: true }),
     supabase
