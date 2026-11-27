@@ -89,6 +89,10 @@ export async function voteOnCaption(imageId, captionId, voteValue) {
     return { error: "You need to sign in to vote." };
   }
 
+  const { data: visibleCaption, error: captionError } = await supabase.from("captions")
+    .select("id").eq("id", captionId).eq("image_id", imageId).eq("is_hidden", false).maybeSingle();
+  if (captionError || !visibleCaption) return { error: captionError?.message || "This caption is no longer available for voting." };
+
   const { data: existing, error: lookupError } = await supabase
     .from("caption_votes")
     .select("id, vote_value")

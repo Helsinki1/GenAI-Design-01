@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { displayName, fetchAll, requireAdmin } from "../../lib/admin";
+import { displayName, requireAdmin } from "../../lib/admin";
+
+import { loadActivity } from "../../lib/activity";
+import { buildModeration, moderationOptions } from "../../lib/moderation";
+import DatasetBar from "./dataset-bar";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CHART_DAYS = 14;
@@ -32,7 +36,7 @@ function groupBy(rows, key) {
   return groups;
 }
 
-function buildStats({ profiles, images, captions, votes }) {
+function buildStats({ profiles, images, captions, votes, referenceTime }) {
   const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
   const imagesById = new Map(images.map((image) => [image.id, image]));
   const votesByCaption = groupBy(votes, "caption_id");
@@ -78,7 +82,7 @@ function buildStats({ profiles, images, captions, votes }) {
   ];
 
   // Votes per day for the last CHART_DAYS days (UTC), split into up and down.
-  const today = Date.parse(utcDay(Date.now()));
+  const today = Date.parse(utcDay(referenceTime));
   const days = Array.from({ length: CHART_DAYS }, (_, i) => {
     const date = utcDay(today - (CHART_DAYS - 1 - i) * DAY_MS);
     return { date, up: 0, down: 0 };
@@ -122,7 +126,7 @@ function buildStats({ profiles, images, captions, votes }) {
     .map(([model, rows]) => ({ model, count: rows.length }))
     .sort((a, b) => b.count - a.count);
 
-  const weekAgo = Date.now() - 7 * DAY_MS;
+  const weekAgo = Date.parse(referenceTime) - 7 * DAY_MS;
   const newUsers = profiles.filter((p) => Date.parse(p.created_at) >= weekAgo).length;
   const uploads = images.filter((image) => image.created_by).length;
 
@@ -243,13 +247,13 @@ function HourStrip({ hours }) {
   );
 }
 
-function CaptionList({ captions, empty, metric }) {
+function CaptionList({ captions, empty, metric, demo }) {
   if (!captions.length) return <p className="empty">{empty}</p>;
   return (
     <ol className="leader-list">
       {captions.map((caption) => (
         <li key={caption.id}>
-          <Link className="leader-caption" href={`${process.env.NEXT_PUBLIC_CAPTION_APP_URL || "https://gen-ai-design-01.vercel.app"}/caption-rating/${caption.image_id}`}>
+          <Link className="leader-caption" href={`/admin/moderation?view=all&caption=${caption.id}${demo ? "&dataset=demo" : ""}`}>
             {caption.content}
           </Link>
           <span className="leader-metric">{metric(caption)}</span>
@@ -275,41 +279,22 @@ function PersonaCard({ title, voter, describe }) {
   );
 }
 
-export default async function AdminDashboard() {
+export default async function AdminDashboard({ searchParams }) {
   const { supabase } = await requireAdmin();
-
-  const [profiles, images, captions, votes] = await Promise.all([
-    fetchAll(() =>
-      supabase.from("profiles").select("id, email, first_name, last_name, is_admin, created_at").order("id"),
-    ),
-    fetchAll(() =>
-      supabase.from("images").select("id, url, created_by, created_datetime_utc").order("id"),
-    ),
-    fetchAll(() =>
-      supabase.from("captions").select("id, content, image_id, model, created_by, created_datetime_utc").order("id"),
-    ),
-    fetchAll(() =>
-      supabase.from("caption_votes").select("id, caption_id, user_id, vote_value, created_datetime_utc").order("id"),
-    ),
-  ]);
-
-  const error = profiles.error || images.error || captions.error || votes.error;
-  if (error) {
-    return <p className="notice auth-error">Could not load stats: {error.message}</p>;
-  }
-
-  const stats = buildStats({
-    profiles: profiles.data,
-    images: images.data,
-    captions: captions.data,
-    votes: votes.data,
-  });
+  const params = (await searchParams) || {};
+  const activity = await loadActivity(supabase, params.dataset === 'demo');
+  if (activity.error) return <p className="notice auth-error" role="alert">Could not load stats: {activity.error.message}</p>;
+  const stats = buildStats(activity);
+  const moderation = buildModeration(activity, moderationOptions());
+  const demo = activity.demo;
   const { totals, counts } = stats;
 
   return (
     <div className="admin-body">
+      <DatasetBar demo={demo} referenceTime={activity.referenceTime} path="/admin" />
+      <section className="panel moderation-callout"><div><h2 className="panel-title">{moderation.summary.needsReview} {moderation.summary.needsReview === 1 ? "caption needs" : "captions need"} review</h2><p className="panel-sub">Last 14 days · at least 3 votes · 50% or more downvotes.</p></div><Link className="secondary-button" href={`/admin/moderation${demo ? '?dataset=demo' : ''}`}>Open moderation queue →</Link></section>
       <div className="hero-stat">
-        <p className="stat-label">Votes cast, all time</p>
+        <p className="stat-label">Current votes, all time</p>
         <p className="hero-value">{totals.total.toLocaleString("en-US")}</p>
         <p className="stat-note">
           by {counts.votersCount} {counts.votersCount === 1 ? "voter" : "voters"} ·{" "}
@@ -336,7 +321,7 @@ export default async function AdminDashboard() {
             <span><i className="swatch swatch-down" /> Downvotes</span>
           </div>
         </div>
-        <p className="panel-sub">Votes per day, last {CHART_DAYS} days (UTC). Hover a day for counts.</p>
+        <p className="panel-sub">Current votes by first-cast date, last {CHART_DAYS} days (UTC). Vote switches update the saved choice; this is not a click-event history. Hover a day for counts.</p>
         <VoteMoodChart days={stats.days} />
       </div>
 
@@ -375,17 +360,17 @@ export default async function AdminDashboard() {
       <div className="panel-grid panel-grid-3">
         <div className="panel">
           <h2 className="panel-title">🏆 Hall of fame</h2>
-          <CaptionList captions={stats.hallOfFame} empty="No votes yet."
+          <CaptionList demo={demo} captions={stats.hallOfFame} empty="No votes yet."
             metric={(c) => `${c.net >= 0 ? "+" : ""}${c.net}`} />
         </div>
         <div className="panel">
-          <h2 className="panel-title">🍅 Hall of shame</h2>
-          <CaptionList captions={stats.hallOfShame} empty="Nobody's in the red. Yet."
+          <h2 className="panel-title">Captions to investigate</h2>
+          <CaptionList demo={demo} captions={stats.hallOfShame} empty="Nobody's in the red. Yet."
             metric={(c) => `${c.net}`} />
         </div>
         <div className="panel">
           <h2 className="panel-title">⚖️ Most divisive</h2>
-          <CaptionList captions={stats.divisive} empty="No split decisions yet."
+          <CaptionList demo={demo} captions={stats.divisive} empty="No split decisions yet."
             metric={(c) => `▲${c.up} ▼${c.down}`} />
         </div>
       </div>
@@ -408,7 +393,7 @@ export default async function AdminDashboard() {
           <p className="panel-sub">Ranked by total votes on their captions.</p>
           <div className="thumb-row">
             {stats.topImages.map((image) => (
-              <Link className="thumb" href={`${process.env.NEXT_PUBLIC_CAPTION_APP_URL || "https://gen-ai-design-01.vercel.app"}/caption-rating/${image.id}`} key={image.id}>
+              <Link className="thumb" href={demo ? `/admin/moderation?dataset=demo&view=all` : `${process.env.NEXT_PUBLIC_CAPTION_APP_URL || "https://gen-ai-design-01.vercel.app"}/caption-rating/${image.id}`} key={image.id}>
                 <img src={image.url} alt="" />
                 <span>{image.engagement} votes · {image.captionCount} captions</span>
               </Link>

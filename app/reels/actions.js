@@ -21,6 +21,7 @@ export async function getRandomMeme(excludeImageId = null) {
   const { data: images, error: imagesError } = await supabase
     .from("images")
     .select("id, url, captions!inner(id)")
+    .eq("captions.is_hidden", false)
     .eq("is_archived", false);
 
   if (imagesError) return { error: imagesError.message };
@@ -34,6 +35,7 @@ export async function getRandomMeme(excludeImageId = null) {
   const { data: caption, error: captionError } = await supabase
     .from("captions")
     .select("id, content, model, caption_votes(user_id, vote_value)")
+    .eq("is_hidden", false)
     .eq("id", captionId)
     .single();
 

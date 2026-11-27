@@ -26,7 +26,7 @@ test("standalone routes require an admin and ignore the caption app session", { 
   }
   const session = async (role) => (await fetch(`${fixture.url}/sign-in?role=${role}`, { redirect: "manual" })).headers.get("set-cookie").split(";")[0];
   const admin = await session("admin"), member = await session("member");
-  const paths = ["/", "/admin", "/admin/users", "/admin/captions", "/admin/votes", ...Object.keys(resources).map((slug) => `/admin/${slug}`)];
+  const paths = ["/", "/admin", "/admin/users", "/admin/captions", "/admin/votes", "/admin/moderation", "/admin?dataset=demo", "/admin/moderation?dataset=demo", "/admin/moderation?dataset=demo&caption=demo-caption-4", "/admin/users?dataset=demo", "/admin/votes?dataset=demo", ...Object.keys(resources).map((slug) => `/admin/${slug}`)];
   for (const path of paths) {
     const anonymous = await fetch(origin + path, { redirect: "manual" });
     assert.equal(anonymous.status, 307, path);

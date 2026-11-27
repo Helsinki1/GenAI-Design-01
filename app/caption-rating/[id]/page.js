@@ -51,6 +51,7 @@ export default async function CaptionRatingImagePage({ params }) {
   const { data: captions, error: captionsError } = await supabase
     .from("captions")
     .select("id, content, model, created_datetime_utc, caption_votes(user_id, vote_value)")
+    .eq("is_hidden", false)
     .eq("image_id", id)
     .order("created_datetime_utc", { ascending: false });
 

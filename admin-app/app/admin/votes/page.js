@@ -1,5 +1,7 @@
+import { loadActivity } from "../../../lib/activity";
+import DatasetBar from "../dataset-bar";
 import Link from "next/link";
-import { displayName, fetchAll, requireAdmin } from "../../../lib/admin";
+import { displayName, requireAdmin } from "../../../lib/admin";
 
 const FILTERS = [
   { value: "all", label: "All" },
@@ -23,24 +25,11 @@ export default async function AdminVotesPage({ searchParams }) {
   const params = (await searchParams) ?? {};
   const filter = FILTERS.some((f) => f.value === params.filter) ? params.filter : "all";
 
-  const [votes, profiles] = await Promise.all([
-    fetchAll(() =>
-      supabase
-        .from("caption_votes")
-        .select(
-          "id, user_id, vote_value, created_datetime_utc, modified_datetime_utc, captions(id, content, image_id, model)",
-        )
-        .order("modified_datetime_utc", { ascending: false })
-        .order("id"),
-    ),
-    fetchAll(() => supabase.from("profiles").select("id, email, first_name, last_name").order("id")),
-  ]);
-
-  const error = votes.error || profiles.error;
-  if (error) {
-    return <p className="notice auth-error">Could not load votes: {error.message}</p>;
-  }
-
+  const activity = await loadActivity(supabase, params.dataset === 'demo');
+  if(activity.error) return <p className="notice auth-error" role="alert">Could not load votes: {activity.error.message}</p>;
+  const captionsById = new Map(activity.captions.map(c=>[c.id,c]));
+  const votes = { data: activity.votes.map(v=>({...v,captions:captionsById.get(v.caption_id)})).sort((a,b)=>Date.parse(b.modified_datetime_utc)-Date.parse(a.modified_datetime_utc)) };
+  const profiles = { data: activity.profiles };
   const profilesById = new Map(profiles.data.map((p) => [p.id, p]));
   const up = votes.data.filter((v) => v.vote_value === 1).length;
   const down = votes.data.length - up;
@@ -48,8 +37,13 @@ export default async function AdminVotesPage({ searchParams }) {
     filter === "up" ? v.vote_value === 1 : filter === "down" ? v.vote_value === -1 : true,
   );
 
+  const pageCount = Math.max(1, Math.ceil(shown.length / 50));
+  const page = Math.min(pageCount, Math.max(1, Number.parseInt(params.page, 10) || 1));
+  const pageHref = next => `/admin/votes?filter=${filter}&page=${next}${activity.demo ? '&dataset=demo' : ''}`;
   return (
     <div className="admin-body">
+      <DatasetBar demo={activity.demo} referenceTime={activity.referenceTime} path="/admin/votes" />
+      <Link href={`/admin/moderation${activity.demo ? "?dataset=demo" : ""}`}>Review captions by negative feedback →</Link>
       <div className="stat-row">
         <div className="stat-tile">
           <p className="stat-label">Total votes</p>
@@ -67,12 +61,12 @@ export default async function AdminVotesPage({ searchParams }) {
 
       <div className="panel">
         <div className="panel-head">
-          <h2 className="panel-title">Votes ({shown.length})</h2>
+          <h2 className="panel-title">Votes ({shown.length}) · Page {page} of {pageCount}</h2>
           <div className="filter-row">
             {FILTERS.map((f) => (
               <Link
                 className={`admin-nav-link${filter === f.value ? " is-active" : ""}`}
-                href={f.value === "all" ? "/admin/votes" : `/admin/votes?filter=${f.value}`}
+                href={`/admin/votes?filter=${f.value}${activity.demo ? "&dataset=demo" : ""}`}
                 key={f.value}
               >
                 {f.label}
@@ -92,7 +86,7 @@ export default async function AdminVotesPage({ searchParams }) {
                 </tr>
               </thead>
               <tbody>
-                {shown.map((vote) => (
+                {shown.slice((page - 1) * 50, page * 50).map((vote) => (
                   <tr key={vote.id}>
                     <td>
                       <span className={`vote-pill ${vote.vote_value === 1 ? "vote-pill-up" : "vote-pill-down"}`}>
@@ -101,7 +95,7 @@ export default async function AdminVotesPage({ searchParams }) {
                     </td>
                     <td className="caption-cell">
                       {vote.captions ? (
-                        <Link href={`${process.env.NEXT_PUBLIC_CAPTION_APP_URL || "https://gen-ai-design-01.vercel.app"}/caption-rating/${vote.captions.image_id}`}>
+                        <Link href={`/admin/moderation?view=all&caption=${vote.captions.id}${activity.demo ? "&dataset=demo" : ""}`}>
                           {vote.captions.content}
                         </Link>
                       ) : (
@@ -118,6 +112,7 @@ export default async function AdminVotesPage({ searchParams }) {
         ) : (
           <p className="empty">No votes to show.</p>
         )}
+        <nav className="resource-pages" aria-label="Vote pages">{page > 1 && <Link href={pageHref(page-1)}>← Previous</Link>}{page < pageCount && <Link href={pageHref(page+1)}>Next →</Link>}</nav>
       </div>
     </div>
   );

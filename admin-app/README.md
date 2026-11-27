@@ -45,3 +45,23 @@ the voting regression. Stop the preview with Ctrl+C to remove the database.
 ## Review access and runtime
 
 See the root README recovery record. The stable URL is https://gen-ai-design-01-admin.vercel.app. Google sign-in preflights `/api/auth/health`; a paused backend produces a retryable error. Use Node 24 and Next.js 16.4.5. Role checks are unchanged.
+
+## Moderation workflow
+
+`/admin/moderation` ranks negative feedback with time-window and sample-size
+filters, shows caption/image evidence and model feedback, and records reasoned
+keep/hide/restore decisions. Apply migration 0013 before deploying both apps.
+Hiding is reversible and retains the image and votes; the database restricts
+hidden-caption access, while consumer routes also exclude hidden captions for
+administrators browsing the consumer app.
+
+Run `supabase/seed-admin-demo.sql` from the repository root to install the optional
+admin-only synthetic dataset. The Demo switch is clearly labeled on Stats,
+Users, Votes and Moderation; it does not create login accounts or real votes and
+cannot moderate live content. See `../docs/admin-moderation-upgrade.md` for the
+persona, feedback attribution and revised recording script.
+
+Validated on 2026-11-27: six standalone admin checks, four root admin/vote
+regressions, both production builds, a rollback-only live-schema check, and
+localhost browser checks for hide/restore, reload, stale-tab recovery, filters,
+demo read-only behavior and vote pagination.

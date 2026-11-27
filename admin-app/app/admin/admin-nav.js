@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { resources } from "../../lib/admin-resources";
 
 const LINKS = [
   { href: "/admin", label: "Stats" },
+  { href: "/admin/moderation", label: "Moderation" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/captions", label: "Captions" },
   { href: "/admin/votes", label: "Votes" },
@@ -14,6 +15,7 @@ const LINKS = [
 
 export default function AdminNav() {
   const pathname = usePathname();
+  const demo = useSearchParams().get("dataset") === "demo";
 
   return (
     <nav className="admin-nav" aria-label="Admin sections">
@@ -22,7 +24,7 @@ export default function AdminNav() {
         return (
           <Link
             className={`admin-nav-link${active ? " is-active" : ""}`}
-            href={href}
+            href={demo && ["/admin", "/admin/moderation", "/admin/users", "/admin/votes"].includes(href) ? `${href}?dataset=demo` : href}
             key={href}
             aria-current={active ? "page" : undefined}
           >

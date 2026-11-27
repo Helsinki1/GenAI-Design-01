@@ -1,5 +1,7 @@
+import { loadActivity } from "../../../lib/activity";
+import DatasetBar from "../dataset-bar";
 import Link from "next/link";
-import { displayName, fetchAll, requireAdmin } from "../../../lib/admin";
+import { displayName, requireAdmin } from "../../../lib/admin";
 
 function formatDate(value) {
   return new Date(value).toLocaleDateString("en-US", {
@@ -15,33 +17,18 @@ function countBy(rows, key) {
   return counts;
 }
 
-export default async function AdminUsersPage() {
+export default async function AdminUsersPage({ searchParams }) {
   const { supabase } = await requireAdmin();
-
-  const [profiles, votes, captions, images] = await Promise.all([
-    fetchAll(() =>
-      supabase
-        .from("profiles")
-        .select("id, email, first_name, last_name, avatar_url, bio, is_admin, created_at")
-        .order("created_at", { ascending: false })
-        .order("id"),
-    ),
-    fetchAll(() => supabase.from("caption_votes").select("user_id").order("id")),
-    fetchAll(() => supabase.from("captions").select("created_by").order("id")),
-    fetchAll(() => supabase.from("images").select("created_by").order("id")),
-  ]);
-
-  const error = profiles.error || votes.error || captions.error || images.error;
-  if (error) {
-    return <p className="notice auth-error">Could not load users: {error.message}</p>;
-  }
-
+  const activity = await loadActivity(supabase, (await searchParams)?.dataset === 'demo');
+  if (activity.error) return <p className="notice auth-error" role="alert">Could not load users: {activity.error.message}</p>;
+  const profiles={data:activity.profiles}, votes={data:activity.votes}, captions={data:activity.captions}, images={data:activity.images};
   const votesByUser = countBy(votes.data, "user_id");
   const captionsByUser = countBy(captions.data, "created_by");
   const uploadsByUser = countBy(images.data, "created_by");
 
   return (
     <div className="admin-body">
+      <DatasetBar demo={activity.demo} referenceTime={activity.referenceTime} path="/admin/users" />
       <div className="panel">
         <div className="panel-head">
           <h2 className="panel-title">Users ({profiles.data.length})</h2>
@@ -63,17 +50,17 @@ export default async function AdminUsersPage() {
               {profiles.data.map((profile) => (
                 <tr key={profile.id}>
                   <td>
-                    <Link className="user-cell" href={`${process.env.NEXT_PUBLIC_CAPTION_APP_URL || "https://gen-ai-design-01.vercel.app"}/profile/${profile.id}`}>
+                    <div className="user-cell">
                       {profile.avatar_url ? (
                         <img className="table-avatar" src={profile.avatar_url} alt="" />
                       ) : (
                         <span className="table-avatar" aria-hidden="true" />
                       )}
                       <span className="user-text">
-                        <span className="user-name">{displayName(profile)}</span>
+                        <span className="user-name">{activity.demo ? displayName(profile) : <Link href={`${process.env.NEXT_PUBLIC_CAPTION_APP_URL || "https://gen-ai-design-01.vercel.app"}/profile/${profile.id}`}>{displayName(profile)}</Link>}</span>
                         <span className="user-email">{profile.email}</span>
                       </span>
-                    </Link>
+                    </div>
                   </td>
                   <td>
                     {profile.is_admin ? (

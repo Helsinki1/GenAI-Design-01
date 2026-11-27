@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { requireAdmin } from "../../lib/admin";
 import SiteHeader from "../site-header";
 import AdminNav from "./admin-nav";
@@ -15,7 +16,7 @@ export default async function AdminLayout({ children }) {
         <SiteHeader current="admin" />
         <div className="stack">
           <p className="eyebrow">Admin</p>
-          <AdminNav />
+          <Suspense><AdminNav /></Suspense>
         </div>
         {children}
       </section>
